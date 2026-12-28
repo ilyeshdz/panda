@@ -122,6 +122,7 @@ jobs:
           ln -s /Applications "$STAGE_DIR/Applications"
           ditto -c -k --keepParent "$STAGE_DIR/panda.app" "$DIST_DIR/panda-${VERSION}-macOS.zip"
           hdiutil create -volname "panda" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DIST_DIR/panda-${VERSION}-macOS.dmg"
+          cp "$DIST_DIR/panda-${VERSION}-macOS.dmg" "$DIST_DIR/panda-latest-macOS.dmg"
           cd "$DIST_DIR" && shasum -a 256 "panda-${VERSION}-macOS.dmg" "panda-${VERSION}-macOS.zip" > "SHA256SUMS.txt"
 
       - name: Publish Stable GitHub Release
@@ -133,6 +134,7 @@ jobs:
           body_path: ${{ runner.temp }}/release-notes.md
           files: |
             dist/stable/panda-${{ steps.bump.outputs.stable_version }}-macOS.dmg
+            dist/stable/panda-latest-macOS.dmg
             dist/stable/panda-${{ steps.bump.outputs.stable_version }}-macOS.zip
             dist/stable/SHA256SUMS.txt
 
@@ -174,6 +176,7 @@ jobs:
           ln -s /Applications "$STAGE_DIR/Applications"
           ditto -c -k --keepParent "$STAGE_DIR/panda canary.app" "$DIST_DIR/panda-canary-${VERSION}-macOS.zip"
           hdiutil create -volname "panda canary" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DIST_DIR/panda-canary-${VERSION}-macOS.dmg"
+          cp "$DIST_DIR/panda-canary-${VERSION}-macOS.dmg" "$DIST_DIR/panda-canary-latest-macOS.dmg"
           cd "$DIST_DIR" && shasum -a 256 "panda-canary-${VERSION}-macOS.dmg" "panda-canary-${VERSION}-macOS.zip" > "SHA256SUMS.txt"
 
       - name: Publish Canary GitHub Pre-release
@@ -186,5 +189,6 @@ jobs:
           body_path: ${{ runner.temp }}/release-notes.md
           files: |
             dist/canary/panda-canary-${{ steps.bump.outputs.canary_version }}-macOS.dmg
+            dist/canary/panda-canary-latest-macOS.dmg
             dist/canary/panda-canary-${{ steps.bump.outputs.canary_version }}-macOS.zip
             dist/canary/SHA256SUMS.txt
