@@ -1,0 +1,190 @@
+name: Release (Stable + Canary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump strategy (auto reads Conventional Commits)'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+      release_canary:
+        description: 'Also build and publish the panda canary pre-release'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Bump, build & publish panda releases
+    runs-on: macos-15
+    timeout-minutes: 55
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Verify code and tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Compute next version & update CHANGELOG.md
+        id: bump
+        env:
+          BUMP_INPUT: ${{ inputs.bump }}
+        run: |
+          python3 scripts/bump_version.py \
+            --bump "$BUMP_INPUT" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+
+      - name: Commit release bump & tags
+        env:
+          STABLE_TAG: ${{ steps.bump.outputs.stable_tag }}
+          CANARY_TAG: ${{ steps.bump.outputs.canary_tag }}
+          RELEASE_CANARY: ${{ inputs.release_canary }}
+        run: |
+          git config user.name "panda-release-bot"
+          git config user.email "release@panda.local"
+          git add pubspec.yaml CHANGELOG.md
+          git commit -m "chore(release): ${STABLE_TAG}"
+          git tag -a "$STABLE_TAG" -m "panda ${STABLE_TAG}"
+          if [ "$RELEASE_CANARY" = "true" ]; then
+            git tag -a "$CANARY_TAG" -m "panda canary ${CANARY_TAG}"
+          fi
+          git push origin main --follow-tags
+
+      - name: Build macOS Stable (panda)
+        run: |
+          flutter build macos --release \
+            --build-name="${{ steps.bump.outputs.stable_version }}" \
+            --build-number="${{ steps.bump.outputs.build_number }}" \
+            --dart-define=PANDA_CHANNEL=stable
+
+      - name: Sign & package Stable DMG/ZIP
+        env:
+          VERSION: ${{ steps.bump.outputs.stable_version }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PWD: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          APP_PATH="build/macos/Build/Products/Release/Panda.app"
+          DIST_DIR="dist/stable"
+          mkdir -p "$DIST_DIR"
+
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$MACOS_SIGN_IDENTITY" ]; then
+            codesign --force --deep --sign - "$APP_PATH"
+          else
+            KEYCHAIN_PATH="$RUNNER_TEMP/panda-signing.keychain-db"
+            CERT_PATH="$RUNNER_TEMP/panda-cert.p12"
+            echo "$MACOS_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" -P "$MACOS_CERTIFICATE_PWD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$APP_PATH"
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ]; then
+              ditto -c -k --keepParent "$APP_PATH" "$RUNNER_TEMP/notarize-stable.zip"
+              xcrun notarytool submit "$RUNNER_TEMP/notarize-stable.zip" \
+                --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+              xcrun stapler staple "$APP_PATH"
+            fi
+          fi
+
+          STAGE_DIR="$RUNNER_TEMP/dmg-stable"
+          rm -rf "$STAGE_DIR" && mkdir -p "$STAGE_DIR"
+          cp -R "$APP_PATH" "$STAGE_DIR/panda.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+          ditto -c -k --keepParent "$STAGE_DIR/panda.app" "$DIST_DIR/panda-${VERSION}-macOS.zip"
+          hdiutil create -volname "panda" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DIST_DIR/panda-${VERSION}-macOS.dmg"
+          cd "$DIST_DIR" && shasum -a 256 "panda-${VERSION}-macOS.dmg" "panda-${VERSION}-macOS.zip" > "SHA256SUMS.txt"
+
+      - name: Publish Stable GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.bump.outputs.stable_tag }}
+          name: panda ${{ steps.bump.outputs.stable_version }}
+          prerelease: false
+          body_path: ${{ runner.temp }}/release-notes.md
+          files: |
+            dist/stable/panda-${{ steps.bump.outputs.stable_version }}-macOS.dmg
+            dist/stable/panda-${{ steps.bump.outputs.stable_version }}-macOS.zip
+            dist/stable/SHA256SUMS.txt
+
+      - name: Build macOS Canary (panda canary)
+        if: ${{ inputs.release_canary }}
+        run: |
+          flutter build macos --release \
+            --build-name="${{ steps.bump.outputs.canary_version }}" \
+            --build-number="${{ steps.bump.outputs.build_number }}" \
+            --dart-define=PANDA_CHANNEL=canary
+
+      - name: Sign & package Canary DMG/ZIP
+        if: ${{ inputs.release_canary }}
+        env:
+          VERSION: ${{ steps.bump.outputs.canary_version }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PWD: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          SRC_APP="build/macos/Build/Products/Release/Panda.app"
+          CANARY_APP="build/macos/Build/Products/Release/panda canary.app"
+          DIST_DIR="dist/canary"
+          mkdir -p "$DIST_DIR"
+          rm -rf "$CANARY_APP" && cp -R "$SRC_APP" "$CANARY_APP"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier dev.panda.app.canary" "$CANARY_APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName panda canary" "$CANARY_APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName panda canary" "$CANARY_APP/Contents/Info.plist" || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string panda canary" "$CANARY_APP/Contents/Info.plist"
+
+          if [ -z "$MACOS_CERTIFICATE" ] || [ -z "$MACOS_SIGN_IDENTITY" ]; then
+            codesign --force --deep --sign - "$CANARY_APP"
+          else
+            codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$CANARY_APP"
+          fi
+
+          STAGE_DIR="$RUNNER_TEMP/dmg-canary"
+          rm -rf "$STAGE_DIR" && mkdir -p "$STAGE_DIR"
+          cp -R "$CANARY_APP" "$STAGE_DIR/panda canary.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+          ditto -c -k --keepParent "$STAGE_DIR/panda canary.app" "$DIST_DIR/panda-canary-${VERSION}-macOS.zip"
+          hdiutil create -volname "panda canary" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DIST_DIR/panda-canary-${VERSION}-macOS.dmg"
+          cd "$DIST_DIR" && shasum -a 256 "panda-canary-${VERSION}-macOS.dmg" "panda-canary-${VERSION}-macOS.zip" > "SHA256SUMS.txt"
+
+      - name: Publish Canary GitHub Pre-release
+        if: ${{ inputs.release_canary }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.bump.outputs.canary_tag }}
+          name: panda canary ${{ steps.bump.outputs.canary_version }}
+          prerelease: true
+          body_path: ${{ runner.temp }}/release-notes.md
+          files: |
+            dist/canary/panda-canary-${{ steps.bump.outputs.canary_version }}-macOS.dmg
+            dist/canary/panda-canary-${{ steps.bump.outputs.canary_version }}-macOS.zip
+            dist/canary/SHA256SUMS.txt
