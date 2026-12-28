@@ -32,12 +32,14 @@ class ComposerBar extends ConsumerStatefulWidget {
     super.key,
     this.onSubmitted,
     this.openPopoversBelow = false,
+    this.hintText,
   });
 
   final VoidCallback? onSubmitted;
 
   /// True when centered on the empty home hero so menus open cleanly below.
   final bool openPopoversBelow;
+  final String? hintText;
 
   @override
   ConsumerState<ComposerBar> createState() => _ComposerBarState();
@@ -575,7 +577,7 @@ class _ComposerBarState extends ConsumerState<ComposerBar> {
                         horizontal: 2,
                         vertical: 4,
                       ),
-                      hintText: 'Ask anything...',
+                      hintText: widget.hintText ?? 'Ask anything...',
                       hintStyle: theme.textTheme.p.copyWith(
                         fontSize: 15,
                         color: theme.colorScheme.mutedForeground,

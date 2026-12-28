@@ -62,14 +62,14 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   @IBAction func openGitHub(_ sender: Any?) {
-    windowChannel?.invokeMethod("openUrl", arguments: "https://github.com/ilyeshdz/Panda")
+    windowChannel?.invokeMethod("openUrl", arguments: "https://github.com/ilyeshdz/panda")
   }
 
   @IBAction func reportBug(_ sender: Any?) {
-    windowChannel?.invokeMethod("openUrl", arguments: "https://github.com/ilyeshdz/Panda/issues/new")
+    windowChannel?.invokeMethod("openUrl", arguments: "https://github.com/ilyeshdz/panda/issues/new")
   }
 
   @IBAction func openContributing(_ sender: Any?) {
-    windowChannel?.invokeMethod("openUrl", arguments: "https://github.com/ilyeshdz/Panda/blob/main/CONTRIBUTING.md")
+    windowChannel?.invokeMethod("openUrl", arguments: "https://github.com/ilyeshdz/panda/blob/main/CONTRIBUTING.md")
   }
 }

@@ -15,7 +15,7 @@ class InlineAiTheme {
   static const double maxContentWidth = 740.0;
   static const double heroComposerWidth = 660.0;
   static const double sidebarWidth = 264.0;
-  static const double activityPanelWidth = 310.0;
+  static const double activityPanelWidth = 340.0;
   static const double wideBreakpoint = 820.0;
   static const double activityBreakpoint = 1140.0;
   static const double titleBarHeight = 46.0;
@@ -54,6 +54,7 @@ class InlineAiTheme {
               ring: AiGradientPalette.violet,
             ),
       radius: BorderRadius.circular(12),
+      textTheme: ShadTextTheme(family: 'Geist'),
     );
   }
 
@@ -85,6 +86,7 @@ class InlineAiTheme {
               ring: AiGradientPalette.lavender,
             ),
       radius: BorderRadius.circular(12),
+      textTheme: ShadTextTheme(family: 'Geist'),
     );
   }
 }

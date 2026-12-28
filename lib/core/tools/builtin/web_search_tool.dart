@@ -268,7 +268,7 @@ class WebSearchTool implements InlineTool {
       options: Options(
         responseType: ResponseType.plain,
         headers: {
-          'User-Agent': 'Panda/0.1.0 (https://github.com/ilyeshdz/Panda)',
+          'User-Agent': 'panda/0.1.0 (https://github.com/ilyeshdz/panda)',
           'Accept': 'application/json',
         },
         receiveTimeout: const Duration(seconds: 8),

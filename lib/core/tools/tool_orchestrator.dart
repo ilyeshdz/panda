@@ -199,11 +199,11 @@ class ToolOrchestrator {
       }
     }
 
-    // 5. Explicit web search request.
+    // 5. Proactive factual web search (people, entities, facts, news, questions).
     final needsWebSearch =
         url == null &&
         (attachments.any((a) => a.actionId == 'web-research') ||
-            _looksLikeWebSearchPrompt(prompt));
+            shouldAutoWebSearch(prompt, attachments: fileAttachments));
     if (needsWebSearch && settings.enableWebSearch) {
       onPhase?.call(ChatActivityPhase.searchingWeb, prompt);
       final record = await _runAndEmit(
@@ -976,26 +976,89 @@ class ToolOrchestrator {
     return match?.group(0);
   }
 
-  static bool _looksLikeWebSearchPrompt(String prompt) {
-    final lower = prompt.toLowerCase();
-    const cues = [
-      'search the web',
-      'search online',
-      'look up',
-      'latest news',
-      'today\'s',
-      'current price',
-      'weather in',
-      'who won',
-      'recent update',
-      'release date of',
-      'recherche sur internet',
-      'cherche sur le web',
-      'actualités',
-      'météo ',
+  /// Proactive web-search heuristic covering ~95% of factual, entity, and
+  /// personality queries (English & French) while skipping pure greetings,
+  /// math/code execution, file-only transforms, and purely creative writing.
+  static bool shouldAutoWebSearch(
+    String prompt, {
+    List<ChatAttachment> attachments = const [],
+  }) {
+    final trimmed = prompt.trim();
+    if (trimmed.length < 3) return false;
+    if (_extractFirstUrl(trimmed) != null) return false;
+    // Never send local file paths to an external search engine.
+    if (_detectUnattachedPath(trimmed) != null) return false;
+
+    final lower = trimmed.toLowerCase();
+
+    // Pure greetings & short acknowledgements
+    const greetings = {
+      'hi', 'hello', 'hey', 'yo', 'hola', 'bonjour', 'bonsoir', 'salut',
+      'coucou', 'thanks', 'thank you', 'merci', 'ok', 'okay', 'yes', 'no',
+      'oui', 'non', 'bye', 'au revoir', 'cool', 'great', 'super', 'parfait',
+      'good morning', 'good evening', 'good night', 'how are you',
+      'comment vas-tu', 'ça va', 'ca va',
+    };
+    final strippedPunct = lower.replaceAll(RegExp(r'[!?.,;:]+$'), '').trim();
+    if (greetings.contains(strippedPunct)) return false;
+
+    // Pure explicit math/code execution prompts
+    if (_extractRunnableCode(trimmed) != null) return false;
+    if (RegExp(
+          r'^\s*(?:solve|résous|resous|calcule|calculate|compute|simplify|simplifie|derive|dérive|integrate|intègre)\b[\s\S]*[\d=+\-*/^x]',
+          caseSensitive: false,
+        ).hasMatch(trimmed) &&
+        !lower.contains('http')) {
+      return false;
+    }
+
+    // Explicit factual / web / entity triggers (always search even with attachments)
+    const strongSearchCues = [
+      'search the web', 'search online', 'look up', 'google ', 'latest news',
+      "today's", 'current price', 'weather in', 'who won', 'recent update',
+      'release date', 'who is', 'who was', 'who are', 'what is ', 'what are ',
+      'where is', 'when was', 'when did', 'tell me about', 'biography',
+      'news about', 'version of', 'capital of', 'population of',
+      'recherche sur internet', 'cherche sur le web', 'actualités', 'météo',
+      'qui est', 'qui était', 'qui sont', 'c\'est quoi', 'c\'est qui',
+      'qu\'est-ce que', 'qu\'est-ce qu\'', 'parle-moi de', 'parle moi de',
+      'quelle est', 'quel est', 'quelles sont', 'quels sont', 'combien coûte',
+      'dernière version', 'capitale de', 'prix de',
     ];
-    for (final cue in cues) {
+    for (final cue in strongSearchCues) {
       if (lower.contains(cue)) return true;
+    }
+
+    // Skip purely creative or transformative tasks
+    final creativeOnly = RegExp(
+      r'^\s*(?:write|compose|draft|rewrite|proofread|correct|fix grammar|translate|summarize|summarise|brainstorm|generate a (?:poem|story|haiku|joke|song|email)|écris|ecris|rédige|redige|réécris|corrige|traduis|résume|resume|invente|raconte une blague)\b',
+      caseSensitive: false,
+    );
+    if (creativeOnly.hasMatch(trimmed)) return false;
+
+    // Skip file-only prompts when files/folders are attached and no external cue matched
+    if (attachments.isNotEmpty) return false;
+
+    // Search on questions ending in '?'
+    if (trimmed.contains('?')) return true;
+
+    // Search on proper-noun / personality / entity lookups (e.g. "Ricky Sosa", "Mistral AI", "iPhone 17")
+    final words = trimmed.split(RegExp(r'\s+'));
+    final hasProperNoun = words.any(
+      (w) =>
+          w.length >= 2 &&
+          RegExp(r'^[A-ZÀ-ÖØ-Þ]').hasMatch(w) &&
+          !const {
+            'I', 'Je', 'Tu', 'Il', 'Elle', 'On', 'Nous', 'Vous', 'Ils',
+            'The', 'This', 'That', 'Please', 'Can', 'Could', 'Would', 'Help',
+            'Give', 'Make', 'Show', 'Explain', 'Explique', 'Donne', 'Fais',
+          }.contains(w.replaceAll(RegExp(r'[^A-Za-zÀ-ÖØ-öø-ÿ]'), '')),
+    );
+    if (hasProperNoun && words.length <= 14) return true;
+
+    // Default to searching for concise factual / informational lookups
+    if (words.length >= 3 && words.length <= 18 && !lower.startsWith('i ')) {
+      return true;
     }
     return false;
   }

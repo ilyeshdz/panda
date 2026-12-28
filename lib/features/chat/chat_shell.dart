@@ -8,8 +8,12 @@ import '../../../app/theme.dart';
 import '../../../app/widgets/ai_gradient.dart';
 import '../../../core/models/ai_model.dart';
 import '../../../core/platform/window_controls.dart';
+import '../conversations/conversation_models.dart';
 import '../conversations/conversation_providers.dart';
 import '../models/model_providers.dart';
+import '../projects/project_dialog.dart';
+import '../projects/project_models.dart';
+import '../projects/project_providers.dart';
 import '../settings/settings_dialog.dart';
 import '../settings/settings_providers.dart';
 import 'widgets/activity_panel.dart';
@@ -35,6 +39,7 @@ class _ChatShellState extends ConsumerState<ChatShell> {
   bool _sidebarOpen = true;
   bool _activityOpen = false;
   bool _onboardingDismissed = false;
+  bool _appliedDefaultProject = false;
 
   @override
   void initState() {
@@ -212,11 +217,33 @@ class _ChatShellState extends ConsumerState<ChatShell> {
   Widget build(BuildContext context) {
     final surfaces = SurfaceTokens.of(context);
     final activeConversation = ref.watch(activeConversationProvider);
+    final activeProject = ref.watch(activeProjectProvider);
+    final projects = ref.watch(projectListProvider);
+    final defaultProjectId = ref.watch(settingsProvider).defaultProjectId;
     final downloads = ref.watch(modelDownloadsProvider);
+
+    // Apply default project once on launch if configured and still present.
+    if (!_appliedDefaultProject &&
+        defaultProjectId != null &&
+        projects.isNotEmpty) {
+      _appliedDefaultProject = true;
+      final match = projects
+          .where((p) => p.id == defaultProjectId && !p.archived)
+          .firstOrNull;
+      if (match != null && ref.read(activeProjectIdProvider) == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(activeProjectIdProvider.notifier).select(match.id);
+          }
+        });
+      }
+    }
+
     final hasMessages =
         activeConversation != null && activeConversation.messages.isNotEmpty;
     final showOnboarding =
         !hasMessages &&
+        activeProject == null &&
         downloads.isLoaded &&
         !downloads.hasAnyChatModel &&
         !_onboardingDismissed;
@@ -272,6 +299,7 @@ class _ChatShellState extends ConsumerState<ChatShell> {
                       _MainTopBar(
                         showLeftInset: showLeftInset,
                         showSidebarButton: showLeftInset,
+                        activeProject: activeProject,
                         title: hasMessages ? activeConversation.title : null,
                         activityCount: activityCount,
                         activityOpen: _activityOpen && canDockRight,
@@ -279,7 +307,23 @@ class _ChatShellState extends ConsumerState<ChatShell> {
                         onToggleActivity: () => _toggleActivity(canDockRight),
                         onNewChat: () => ref
                             .read(chatControllerProvider.notifier)
-                            .startNewChat(),
+                            .startNewChat(projectId: activeProject?.id),
+                        onEditProject: activeProject == null
+                            ? null
+                            : () => showProjectDialog(
+                                context,
+                                existing: activeProject,
+                              ),
+                        onExitProject: activeProject == null
+                            ? null
+                            : () {
+                                ref
+                                    .read(activeProjectIdProvider.notifier)
+                                    .select(null);
+                                ref
+                                    .read(activeConversationIdProvider.notifier)
+                                    .select(null);
+                              },
                       ),
                       Expanded(
                         child: hasMessages
@@ -289,7 +333,7 @@ class _ChatShellState extends ConsumerState<ChatShell> {
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
                                       20,
-                                      0,
+                                      8,
                                       20,
                                       18,
                                     ),
@@ -297,18 +341,31 @@ class _ChatShellState extends ConsumerState<ChatShell> {
                                       constraints: const BoxConstraints(
                                         maxWidth: InlineAiTheme.maxContentWidth,
                                       ),
-                                      child: const ComposerBar(),
+                                      child: ComposerBar(
+                                        hintText: activeProject != null
+                                            ? 'Ask anything in ${activeProject.name}...'
+                                            : null,
+                                      ),
                                     ),
                                   ),
                                 ],
                               )
-                            : (showOnboarding
-                                  ? OnboardingView(
-                                      onSkip: () => setState(
-                                        () => _onboardingDismissed = true,
-                                      ),
+                            : (activeProject != null
+                                  ? _ProjectWorkspaceHero(
+                                      project: activeProject,
+                                      onExit: () => ref
+                                          .read(
+                                            activeProjectIdProvider.notifier,
+                                          )
+                                          .select(null),
                                     )
-                                  : const _EmptyHomeHero()),
+                                  : (showOnboarding
+                                        ? OnboardingView(
+                                            onSkip: () => setState(
+                                              () => _onboardingDismissed = true,
+                                            ),
+                                          )
+                                        : const _EmptyHomeHero())),
                       ),
                     ],
                   ),
@@ -353,6 +410,9 @@ class _MainTopBar extends StatelessWidget {
     required this.onOpenSidebar,
     required this.onToggleActivity,
     required this.onNewChat,
+    this.activeProject,
+    this.onEditProject,
+    this.onExitProject,
     this.title,
   });
 
@@ -363,6 +423,9 @@ class _MainTopBar extends StatelessWidget {
   final VoidCallback onOpenSidebar;
   final VoidCallback onToggleActivity;
   final VoidCallback onNewChat;
+  final Project? activeProject;
+  final VoidCallback? onEditProject;
+  final VoidCallback? onExitProject;
   final String? title;
 
   @override
@@ -412,6 +475,79 @@ class _MainTopBar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
+              ],
+              if (activeProject != null) ...[
+                Container(
+                  key: const Key('active_project_pill'),
+                  height: 28,
+                  padding: const EdgeInsets.only(left: 9, right: 4),
+                  decoration: BoxDecoration(
+                    color: surfaces.sidebar,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: theme.colorScheme.ring.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        activeProject!.isolatedMemory
+                            ? LucideIcons.folderLock
+                            : LucideIcons.folder,
+                        size: 12.5,
+                        color: theme.colorScheme.foreground,
+                      ),
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 180),
+                        child: Text(
+                          activeProject!.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.small.copyWith(
+                            fontSize: 12.2,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (activeProject!.isolatedMemory) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          'Isolated',
+                          style: theme.textTheme.muted.copyWith(fontSize: 10.5),
+                        ),
+                      ],
+                      if (onEditProject != null) ...[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: onEditProject,
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: Icon(
+                              LucideIcons.slidersHorizontal,
+                              size: 11.5,
+                              color: theme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (onExitProject != null)
+                        GestureDetector(
+                          onTap: onExitProject,
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: Icon(
+                              LucideIcons.x,
+                              size: 11.5,
+                              color: theme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
               ],
               if (title != null)
                 Expanded(
@@ -670,6 +806,237 @@ class _EmptyHomeHero extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ProjectWorkspaceHero extends ConsumerWidget {
+  const _ProjectWorkspaceHero({
+    required this.project,
+    required this.onExit,
+  });
+
+  final Project project;
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = ShadTheme.of(context);
+    final surfaces = SurfaceTokens.of(context);
+    final settings = ref.watch(settingsProvider);
+    final projectChats = ref
+        .watch(conversationListProvider)
+        .where((c) => c.projectId == project.id && !c.archived)
+        .take(5)
+        .toList();
+
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        AmbientAiGlow(
+          enabled: settings.showAmbientGlow,
+          animate: !settings.reducedMotion,
+        ),
+        SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: InlineAiTheme.heroComposerWidth,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: surfaces.sidebar,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: surfaces.hairline),
+                      ),
+                      child: Icon(
+                        project.isolatedMemory
+                            ? LucideIcons.folderLock
+                            : LucideIcons.folder,
+                        size: 16,
+                        color: theme.colorScheme.foreground,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        project.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.h2.copyWith(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.6,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    ShadBadge.secondary(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        project.isolatedMemory
+                            ? 'Isolated memory'
+                            : 'Shared memory',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    for (final folder in project.authorizedFolderPaths.take(3))
+                      ShadBadge.outline(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          folder.split('/').last,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                  ],
+                ),
+                if (project.customInstructions.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    project.customInstructions.trim(),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.muted.copyWith(fontSize: 12.5),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                ComposerBar(
+                  openPopoversBelow: true,
+                  hintText: 'Ask anything in ${project.name}...',
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ShadButton.ghost(
+                      size: ShadButtonSize.sm,
+                      leading: const Icon(
+                        LucideIcons.slidersHorizontal,
+                        size: 13,
+                      ),
+                      onPressed: () =>
+                          showProjectDialog(context, existing: project),
+                      child: const Text('Project settings'),
+                    ),
+                    const SizedBox(width: 6),
+                    ShadButton.ghost(
+                      size: ShadButtonSize.sm,
+                      onPressed: onExit,
+                      child: const Text('All chats'),
+                    ),
+                  ],
+                ),
+                if (projectChats.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  Text(
+                    'Chats in ${project.name}',
+                    style: theme.textTheme.muted.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final conv in projectChats)
+                    _ProjectChatCard(
+                      conversation: conv,
+                      onTap: () => ref
+                          .read(activeConversationIdProvider.notifier)
+                          .select(conv.id),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProjectChatCard extends StatefulWidget {
+  const _ProjectChatCard({required this.conversation, required this.onTap});
+
+  final Conversation conversation;
+  final VoidCallback onTap;
+
+  @override
+  State<_ProjectChatCard> createState() => _ProjectChatCardState();
+}
+
+class _ProjectChatCardState extends State<_ProjectChatCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    final surfaces = SurfaceTokens.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? surfaces.hoverFill
+                : surfaces.sidebar.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: surfaces.hairline),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                LucideIcons.messageSquare,
+                size: 14,
+                color: theme.colorScheme.mutedForeground,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  widget.conversation.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.small.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 14,
+                color: theme.colorScheme.mutedForeground,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

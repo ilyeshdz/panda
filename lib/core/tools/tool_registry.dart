@@ -16,7 +16,7 @@ class ToolRegistry {
         const ToolSpec(
           name: 'web_search',
           description:
-              'Search the live web using DuckDuckGo (with Wikipedia fallback). ALWAYS use this tool for current events, recent releases, weather, prices, people, news, or facts you are unsure about.',
+              'Search the live web using DuckDuckGo (with Wikipedia fallback). ALWAYS call this for ANY factual question, person, personality, proper name, company, place, historical fact, product, version, news, price, weather, or verifiable claim — do NOT rely on memory alone.',
           parameters: [
             ToolParamSpec(
               name: 'query',
@@ -253,7 +253,7 @@ class ToolRegistry {
     if (specs.isEmpty) return '';
     final lines = specs.map((s) => '- `${s.name}`: ${s.description}').join('\n');
     return '''
-You have access to real local tools. When the user asks you to search the web, read a link, run code, calculate exact values, inspect/search/edit authorized project files, or remember a preference, CALL the matching tool directly rather than merely explaining how to do it.
+You have access to real local tools. When the user asks any factual question — especially about people, personalities, names, organizations, places, releases, news, or verifiable facts — ALWAYS call `web_search` instead of relying on memory alone. When asked to read a link, run code, calculate exact values, inspect/search/edit authorized project files, or remember a preference, CALL the matching tool directly rather than explaining how to do it.
 
 Available tools:
 $lines

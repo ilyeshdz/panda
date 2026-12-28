@@ -4,7 +4,7 @@
 enum AppChannel {
   stable(
     id: 'stable',
-    displayName: 'Panda',
+    displayName: 'panda',
     bundleId: 'dev.panda.app',
     storageSubdir: 'panda',
     prefsPrefix: 'panda_stable_',
@@ -12,7 +12,7 @@ enum AppChannel {
   ),
   canary(
     id: 'canary',
-    displayName: 'Panda Canary',
+    displayName: 'panda canary',
     bundleId: 'dev.panda.app.canary',
     storageSubdir: 'panda_canary',
     prefsPrefix: 'panda_canary_',

@@ -55,7 +55,7 @@ class OnboardingView extends ConsumerWidget {
                 const Center(child: PandaLogoMark(size: 56)),
                 const SizedBox(height: 16),
                 Text(
-                  'Welcome to Panda',
+                  'Welcome to panda',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.h2.copyWith(
                     fontSize: 24,
@@ -65,7 +65,7 @@ class OnboardingView extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Panda runs AI directly on your Mac so your chats, files, and voice stay private. No model is installed yet.',
+                  'panda runs AI directly on your Mac so your chats, files, and voice stay private. No model is installed yet.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.muted.copyWith(
                     fontSize: 13.5,

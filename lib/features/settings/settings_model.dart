@@ -74,7 +74,7 @@ class AppSettings {
     this.alwaysShowFocusRings = false,
     // Personalization & Memory
     this.userName = '',
-    this.assistantName = 'Panda',
+    this.assistantName = 'panda',
     this.personality = 'friendly',
     this.tone = 'warm',
     this.detailLevel = 'balanced',
@@ -83,6 +83,7 @@ class AppSettings {
     this.memoryEnabled = true,
     this.activeStyleId = 'balanced',
     this.customStyles = const [],
+    this.defaultProjectId,
     this.experimental = const ExperimentalFlags(),
   });
 
@@ -120,6 +121,7 @@ class AppSettings {
   final bool memoryEnabled;
   final String activeStyleId;
   final List<AiStyle> customStyles;
+  final String? defaultProjectId;
   final ExperimentalFlags experimental;
 
   List<AiStyle> get allStyles => [...kBuiltInStyles, ...customStyles];
@@ -178,6 +180,8 @@ class AppSettings {
     bool? memoryEnabled,
     String? activeStyleId,
     List<AiStyle>? customStyles,
+    String? defaultProjectId,
+    bool clearDefaultProjectId = false,
     ExperimentalFlags? experimental,
   }) {
     return AppSettings(
@@ -212,6 +216,9 @@ class AppSettings {
       memoryEnabled: memoryEnabled ?? this.memoryEnabled,
       activeStyleId: activeStyleId ?? this.activeStyleId,
       customStyles: customStyles ?? this.customStyles,
+      defaultProjectId: clearDefaultProjectId
+          ? null
+          : (defaultProjectId ?? this.defaultProjectId),
       experimental: experimental ?? this.experimental,
     );
   }
@@ -246,6 +253,7 @@ class AppSettings {
     'memoryEnabled': memoryEnabled,
     'activeStyleId': activeStyleId,
     'customStyles': customStyles.map((s) => s.toJson()).toList(),
+    if (defaultProjectId != null) 'defaultProjectId': defaultProjectId,
     'experimental': experimental.toJson(),
   };
 
@@ -280,7 +288,7 @@ class AppSettings {
       highContrast: json['highContrast'] as bool? ?? false,
       alwaysShowFocusRings: json['alwaysShowFocusRings'] as bool? ?? false,
       userName: json['userName'] as String? ?? '',
-      assistantName: json['assistantName'] as String? ?? 'Panda',
+      assistantName: json['assistantName'] as String? ?? 'panda',
       personality: json['personality'] as String? ?? 'friendly',
       tone: json['tone'] as String? ?? 'warm',
       detailLevel: json['detailLevel'] as String? ?? 'balanced',
@@ -292,6 +300,7 @@ class AppSettings {
           .whereType<Map<String, dynamic>>()
           .map(AiStyle.fromJson)
           .toList(),
+      defaultProjectId: json['defaultProjectId'] as String?,
       experimental: json['experimental'] is Map<String, dynamic>
           ? ExperimentalFlags.fromJson(
               json['experimental'] as Map<String, dynamic>,
@@ -315,7 +324,7 @@ class PersonalizationPromptBuilder {
     String toolGuidance = '',
   }) {
     final name = settings.assistantName.trim().isEmpty
-        ? 'Panda'
+        ? 'panda'
         : settings.assistantName.trim();
     final style = settings.resolveStyle(overrideStyleId: projectStyleId);
 

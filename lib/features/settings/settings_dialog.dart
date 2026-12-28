@@ -14,6 +14,8 @@ import '../../core/models/ai_model.dart';
 import '../../core/models/model_catalog.dart';
 import '../conversations/conversation_providers.dart';
 import '../models/model_providers.dart';
+import '../projects/project_dialog.dart';
+import '../projects/project_providers.dart';
 import 'about_pane.dart';
 import 'settings_providers.dart';
 import 'style_model.dart';
@@ -357,8 +359,14 @@ class _GeneralPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = ShadTheme.of(context);
+    final surfaces = SurfaceTokens.of(context);
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final projects = ref
+        .watch(projectListProvider)
+        .where((p) => !p.archived)
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -366,7 +374,7 @@ class _GeneralPane extends ConsumerWidget {
         _SettingToggleRow(
           title: 'Download models automatically',
           description:
-              'When you send a message, Panda automatically downloads the model it needs.',
+              'When you send a message, panda automatically downloads the model it needs.',
           value: settings.autoDownloadModels,
           onChanged: (v) =>
               notifier.update((s) => s.copyWith(autoDownloadModels: v)),
@@ -385,6 +393,108 @@ class _GeneralPane extends ConsumerWidget {
           value: settings.showTechnicalDetails,
           onChanged: (v) =>
               notifier.update((s) => s.copyWith(showTechnicalDetails: v)),
+        ),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: surfaces.sidebar,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: surfaces.hairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Default project',
+                          style: theme.textTheme.small.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Automatically open panda inside a specific workspace on launch.',
+                          style: theme.textTheme.muted.copyWith(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ShadButton.outline(
+                    size: ShadButtonSize.sm,
+                    leading: const Icon(LucideIcons.folderPlus, size: 13),
+                    onPressed: () => showProjectDialog(context),
+                    child: const Text('New'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  settings.defaultProjectId == null
+                      ? ShadButton(
+                          key: const Key('default_project_none'),
+                          size: ShadButtonSize.sm,
+                          onPressed: () {},
+                          child: const Text('All chats'),
+                        )
+                      : ShadButton.outline(
+                          key: const Key('default_project_none'),
+                          size: ShadButtonSize.sm,
+                          onPressed: () {
+                            notifier.update(
+                              (s) => s.copyWith(clearDefaultProjectId: true),
+                            );
+                            ref
+                                .read(activeProjectIdProvider.notifier)
+                                .select(null);
+                          },
+                          child: const Text('All chats'),
+                        ),
+                  for (final project in projects)
+                    settings.defaultProjectId == project.id
+                        ? ShadButton(
+                            key: Key('default_project_${project.id}'),
+                            size: ShadButtonSize.sm,
+                            leading: Icon(
+                              project.isolatedMemory
+                                  ? LucideIcons.folderLock
+                                  : LucideIcons.folder,
+                              size: 13,
+                            ),
+                            onPressed: () {},
+                            child: Text(project.name),
+                          )
+                        : ShadButton.outline(
+                            key: Key('default_project_${project.id}'),
+                            size: ShadButtonSize.sm,
+                            leading: Icon(
+                              project.isolatedMemory
+                                  ? LucideIcons.folderLock
+                                  : LucideIcons.folder,
+                              size: 13,
+                            ),
+                            onPressed: () {
+                              notifier.update(
+                                (s) => s.copyWith(defaultProjectId: project.id),
+                              );
+                              ref
+                                  .read(activeProjectIdProvider.notifier)
+                                  .select(project.id);
+                            },
+                            child: Text(project.name),
+                          ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );

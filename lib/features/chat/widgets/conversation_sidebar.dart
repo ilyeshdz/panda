@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/widgets/panda_context_menu.dart';
 import '../../../app/widgets/panda_controls.dart';
 import '../../../core/config/app_channel.dart';
 import '../../../core/platform/window_controls.dart';
@@ -13,12 +14,14 @@ import '../../projects/project_dialog.dart';
 import '../../projects/project_models.dart';
 import '../../projects/project_providers.dart';
 import '../../settings/settings_dialog.dart';
+import '../../settings/settings_providers.dart';
 
 /// Left-side conversation & project workspace sidebar:
-/// - macOS traffic-light safe zone + two compact icon buttons (New chat / New project)
-/// - Projects section with isolated-memory indicator and edit modal trigger
-/// - Fixed-height rows so hover actions never cause vertical glitches
-/// - Per-conversation popover menu: Rename, Move to project, Archive, Delete
+/// - macOS traffic-light safe zone + compact New chat / New project icon buttons
+/// - Clear Projects section with active highlight, default badge, inline `+`,
+///   and native right-click context menu
+/// - Fixed-height rows so hover actions never cause vertical layout shift
+/// - Native right-click & `⋯` context menu on every conversation
 class ConversationSidebar extends ConsumerStatefulWidget {
   const ConversationSidebar({
     super.key,
@@ -118,6 +121,7 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
     final activeId = ref.watch(activeConversationIdProvider);
     final projects = ref.watch(projectListProvider);
     final activeProjectId = ref.watch(activeProjectIdProvider);
+    final defaultProjectId = ref.watch(settingsProvider).defaultProjectId;
     final downloads = ref.watch(modelDownloadsProvider);
 
     final visibleProjects = projects.where((p) => !p.archived).toList();
@@ -224,7 +228,7 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
               children: [
                 if (visibleProjects.isNotEmpty) ...[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+                    padding: const EdgeInsets.fromLTRB(10, 4, 8, 4),
                     child: Row(
                       children: [
                         Expanded(
@@ -237,15 +241,25 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
                           ),
                         ),
                         if (activeProjectId != null)
-                          GestureDetector(
-                            onTap: () => ref
-                                .read(activeProjectIdProvider.notifier)
-                                .select(null),
-                            child: Text(
-                              'All chats',
-                              style: theme.textTheme.muted.copyWith(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w500,
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: GestureDetector(
+                              onTap: () {
+                                ref
+                                    .read(activeProjectIdProvider.notifier)
+                                    .select(null);
+                                ref
+                                    .read(activeConversationIdProvider.notifier)
+                                    .select(null);
+                              },
+                              child: Text(
+                                'All chats',
+                                style: theme.textTheme.muted.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colorScheme.foreground
+                                      .withValues(alpha: 0.72),
+                                ),
                               ),
                             ),
                           ),
@@ -256,15 +270,43 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
                     _ProjectRow(
                       project: project,
                       selected: project.id == activeProjectId,
+                      isDefault: project.id == defaultProjectId,
                       onTap: () {
-                        final notifier =
-                            ref.read(activeProjectIdProvider.notifier);
-                        notifier.select(
-                          project.id == activeProjectId ? null : project.id,
-                        );
+                        final isSame = project.id == activeProjectId;
+                        ref
+                            .read(activeProjectIdProvider.notifier)
+                            .select(isSame ? null : project.id);
+                        ref
+                            .read(activeConversationIdProvider.notifier)
+                            .select(null);
+                      },
+                      onNewChatInProject: () {
+                        ref
+                            .read(chatControllerProvider.notifier)
+                            .startNewChat(projectId: project.id);
+                        widget.onConversationSelected?.call();
                       },
                       onEdit: () =>
                           showProjectDialog(context, existing: project),
+                      onToggleDefault: () {
+                        final settingsNotifier =
+                            ref.read(settingsProvider.notifier);
+                        if (project.id == defaultProjectId) {
+                          settingsNotifier.update(
+                            (s) => s.copyWith(clearDefaultProjectId: true),
+                          );
+                        } else {
+                          settingsNotifier.update(
+                            (s) => s.copyWith(defaultProjectId: project.id),
+                          );
+                          ref
+                              .read(activeProjectIdProvider.notifier)
+                              .select(project.id);
+                        }
+                      },
+                      onDelete: () => ref
+                          .read(projectListProvider.notifier)
+                          .delete(project.id),
                     ),
                   const SizedBox(height: 8),
                 ],
@@ -275,7 +317,9 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
                       _showArchived
                           ? 'No archived chats'
                           : (_searchQuery.isEmpty
-                              ? 'Your chats appear here'
+                              ? (activeProjectId != null
+                                  ? 'No chats in this project yet'
+                                  : 'Your chats appear here')
                               : 'No matching chats'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.muted.copyWith(fontSize: 12),
@@ -299,6 +343,9 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
                         projects: visibleProjects,
                         selected: conv.id == activeId,
                         onTap: () {
+                          ref
+                              .read(activeProjectIdProvider.notifier)
+                              .select(conv.projectId);
                           ref
                               .read(activeConversationIdProvider.notifier)
                               .select(conv.id);
@@ -395,7 +442,7 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
                 ),
               ),
             ),
-          // Minimal footer: Settings (+ subtle Canary badge in Canary builds)
+          // Minimal footer: Settings (+ subtle canary badge in Canary builds)
           Container(height: 1, color: surfaces.hairline),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
@@ -414,7 +461,7 @@ class _ConversationSidebarState extends ConsumerState<ConversationSidebar> {
                   const SizedBox(width: 6),
                   const ShadBadge.outline(
                     padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text('Canary', style: TextStyle(fontSize: 10)),
+                    child: Text('canary', style: TextStyle(fontSize: 10)),
                   ),
                 ],
               ],
@@ -506,14 +553,22 @@ class _ProjectRow extends StatefulWidget {
   const _ProjectRow({
     required this.project,
     required this.selected,
+    required this.isDefault,
     required this.onTap,
+    required this.onNewChatInProject,
     required this.onEdit,
+    required this.onToggleDefault,
+    required this.onDelete,
   });
 
   final Project project;
   final bool selected;
+  final bool isDefault;
   final VoidCallback onTap;
+  final VoidCallback onNewChatInProject;
   final VoidCallback onEdit;
+  final VoidCallback onToggleDefault;
+  final VoidCallback onDelete;
 
   @override
   State<_ProjectRow> createState() => _ProjectRowState();
@@ -522,11 +577,47 @@ class _ProjectRow extends StatefulWidget {
 class _ProjectRowState extends State<_ProjectRow> {
   bool _hovered = false;
 
+  void _openMenu(Offset globalPos) {
+    showPandaContextMenu(
+      context: context,
+      globalPosition: globalPos,
+      entries: [
+        PandaMenuEntry.item(
+          icon: LucideIcons.folderOpen,
+          label: widget.selected ? 'Close project' : 'Open project',
+          onTap: widget.onTap,
+        ),
+        PandaMenuEntry.item(
+          icon: LucideIcons.squarePen,
+          label: 'New chat in project',
+          onTap: widget.onNewChatInProject,
+        ),
+        PandaMenuEntry.item(
+          icon: LucideIcons.slidersHorizontal,
+          label: 'Project settings',
+          onTap: widget.onEdit,
+        ),
+        PandaMenuEntry.item(
+          icon: widget.isDefault ? LucideIcons.starOff : LucideIcons.star,
+          label: widget.isDefault ? 'Remove as default' : 'Set as default',
+          onTap: widget.onToggleDefault,
+        ),
+        const PandaMenuEntry.divider(),
+        PandaMenuEntry.item(
+          icon: LucideIcons.trash2,
+          label: 'Delete project',
+          destructive: true,
+          onTap: widget.onDelete,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
     final surfaces = SurfaceTokens.of(context);
-    final showEdit = _hovered || widget.selected;
+    final showActions = _hovered || widget.selected;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -535,16 +626,22 @@ class _ProjectRowState extends State<_ProjectRow> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
+        onSecondaryTapDown: (details) => _openMenu(details.globalPosition),
         child: Container(
           key: Key('project_row_${widget.project.id}'),
           height: 34,
-          margin: const EdgeInsets.only(bottom: 1),
+          margin: const EdgeInsets.only(bottom: 2),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: widget.selected
                 ? surfaces.selectedFill
                 : (_hovered ? surfaces.hoverFill : null),
             borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: widget.selected
+                  ? theme.colorScheme.ring.withValues(alpha: 0.35)
+                  : const Color(0x00000000),
+            ),
           ),
           child: Row(
             children: [
@@ -553,37 +650,72 @@ class _ProjectRowState extends State<_ProjectRow> {
                     ? LucideIcons.folderLock
                     : LucideIcons.folder,
                 size: 14.5,
-                color: theme.colorScheme.mutedForeground,
+                color: widget.selected
+                    ? theme.colorScheme.foreground
+                    : theme.colorScheme.mutedForeground,
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  widget.project.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.small.copyWith(
-                    fontSize: 13,
-                    fontWeight: widget.selected
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        widget.project.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.small.copyWith(
+                          fontSize: 13,
+                          fontWeight: widget.selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                    if (widget.isDefault) ...[
+                      const SizedBox(width: 5),
+                      Icon(
+                        LucideIcons.star,
+                        size: 10.5,
+                        color: theme.colorScheme.mutedForeground,
+                      ),
+                    ],
+                  ],
                 ),
               ),
               IgnorePointer(
-                ignoring: !showEdit,
+                ignoring: !showActions,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 100),
-                  opacity: showEdit ? 1.0 : 0.0,
-                  child: GestureDetector(
-                    onTap: widget.onEdit,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        LucideIcons.slidersHorizontal,
-                        size: 12.5,
-                        color: theme.colorScheme.mutedForeground,
+                  opacity: showActions ? 1.0 : 0.0,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onNewChatInProject,
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            LucideIcons.plus,
+                            size: 13,
+                            color: theme.colorScheme.mutedForeground,
+                          ),
+                        ),
                       ),
-                    ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (details) =>
+                            _openMenu(details.globalPosition),
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            LucideIcons.ellipsis,
+                            size: 13.5,
+                            color: theme.colorScheme.mutedForeground,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -621,13 +753,69 @@ class _ConversationRow extends StatefulWidget {
 }
 
 class _ConversationRowState extends State<_ConversationRow> {
-  final ShadPopoverController _menuController = ShadPopoverController();
   bool _hovered = false;
 
-  @override
-  void dispose() {
-    _menuController.dispose();
-    super.dispose();
+  void _openMenu(Offset globalPos) {
+    final theme = ShadTheme.of(context);
+    final entries = <PandaMenuEntry>[
+      PandaMenuEntry.item(
+        icon: LucideIcons.pencil,
+        label: 'Rename',
+        onTap: widget.onRename,
+      ),
+      if (widget.projects.isNotEmpty) ...[
+        const PandaMenuEntry.divider(),
+        const PandaMenuEntry.header('Move to project'),
+        PandaMenuEntry.item(
+          icon: LucideIcons.inbox,
+          label: 'No project',
+          trailing: widget.conversation.projectId == null
+              ? Icon(
+                  LucideIcons.check,
+                  size: 13,
+                  color: theme.colorScheme.foreground,
+                )
+              : null,
+          onTap: () => widget.onMoveToProject(null),
+        ),
+        for (final p in widget.projects)
+          PandaMenuEntry.item(
+            icon: p.isolatedMemory
+                ? LucideIcons.folderLock
+                : LucideIcons.folder,
+            label: p.name,
+            trailing: p.id == widget.conversation.projectId
+                ? Icon(
+                    LucideIcons.check,
+                    size: 13,
+                    color: theme.colorScheme.foreground,
+                  )
+                : null,
+            onTap: () => widget.onMoveToProject(p.id),
+          ),
+      ],
+      const PandaMenuEntry.divider(),
+      PandaMenuEntry.item(
+        icon: widget.conversation.archived
+            ? LucideIcons.archiveRestore
+            : LucideIcons.archive,
+        label: widget.conversation.archived ? 'Unarchive' : 'Archive',
+        onTap: widget.onToggleArchive,
+      ),
+      const PandaMenuEntry.divider(),
+      PandaMenuEntry.item(
+        icon: LucideIcons.trash2,
+        label: 'Delete',
+        destructive: true,
+        onTap: widget.onDelete,
+      ),
+    ];
+
+    showPandaContextMenu(
+      context: context,
+      globalPosition: globalPos,
+      entries: entries,
+    );
   }
 
   @override
@@ -645,6 +833,7 @@ class _ConversationRowState extends State<_ConversationRow> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
+        onSecondaryTapDown: (details) => _openMenu(details.globalPosition),
         child: Container(
           key: Key('conversation_row_${widget.conversation.id}'),
           height: 34,
@@ -680,111 +869,17 @@ class _ConversationRowState extends State<_ConversationRow> {
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 100),
                   opacity: showMenu ? 1.0 : 0.0,
-                  child: ShadPopover(
-                    controller: _menuController,
-                    anchor: const ShadAnchor(
-                      childAlignment: Alignment.topRight,
-                      overlayAlignment: Alignment.bottomRight,
-                      offset: Offset(0, 4),
-                    ),
-                    padding: const EdgeInsets.all(5),
-                    decoration: ShadDecoration(
-                      color: surfaces.popover,
-                      border: ShadBorder.all(
-                        color: surfaces.hairline,
-                        radius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    popover: (_) => SizedBox(
-                      width: 186,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _MenuTile(
-                            icon: LucideIcons.pencil,
-                            label: 'Rename',
-                            onTap: () {
-                              _menuController.hide();
-                              widget.onRename();
-                            },
-                          ),
-                          if (widget.projects.isNotEmpty) ...[
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                'Move to project',
-                                style: theme.textTheme.muted.copyWith(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            if (widget.conversation.projectId != null)
-                              _MenuTile(
-                                icon: LucideIcons.inbox,
-                                label: 'No project',
-                                onTap: () {
-                                  _menuController.hide();
-                                  widget.onMoveToProject(null);
-                                },
-                              ),
-                            for (final p in widget.projects)
-                              _MenuTile(
-                                icon: p.id == widget.conversation.projectId
-                                    ? LucideIcons.check
-                                    : LucideIcons.folder,
-                                label: p.name,
-                                onTap: () {
-                                  _menuController.hide();
-                                  widget.onMoveToProject(p.id);
-                                },
-                              ),
-                          ],
-                          _MenuTile(
-                            icon: widget.conversation.archived
-                                ? LucideIcons.archiveRestore
-                                : LucideIcons.archive,
-                            label: widget.conversation.archived
-                                ? 'Unarchive'
-                                : 'Archive',
-                            onTap: () {
-                              _menuController.hide();
-                              widget.onToggleArchive();
-                            },
-                          ),
-                          Container(
-                            height: 1,
-                            margin: const EdgeInsets.symmetric(vertical: 3),
-                            color: surfaces.hairline,
-                          ),
-                          _MenuTile(
-                            icon: LucideIcons.trash2,
-                            label: 'Delete',
-                            destructive: true,
-                            onTap: () {
-                              _menuController.hide();
-                              widget.onDelete();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _menuController.toggle,
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: Center(
-                          child: Icon(
-                            LucideIcons.ellipsis,
-                            size: 14,
-                            color: theme.colorScheme.mutedForeground,
-                          ),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (details) => _openMenu(details.globalPosition),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Center(
+                        child: Icon(
+                          LucideIcons.ellipsis,
+                          size: 14,
+                          color: theme.colorScheme.mutedForeground,
                         ),
                       ),
                     ),
@@ -793,52 +888,6 @@ class _ConversationRowState extends State<_ConversationRow> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MenuTile extends StatelessWidget {
-  const _MenuTile({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
-    final color = destructive
-        ? theme.colorScheme.destructive
-        : theme.colorScheme.foreground;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-        child: Row(
-          children: [
-            Icon(icon, size: 13.5, color: color),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.small.copyWith(
-                  fontSize: 12.5,
-                  color: color,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );

@@ -120,14 +120,14 @@ class _ActivityPanelState extends ConsumerState<ActivityPanel> {
               children: [
                 for (final tab in ActivityTab.values)
                   Padding(
-                    padding: const EdgeInsets.only(right: 4, bottom: 8),
+                    padding: const EdgeInsets.only(right: 2, bottom: 8),
                     child: GestureDetector(
                       key: Key('activity_tab_${tab.name}'),
                       onTap: () => setState(() => _tab = tab),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 110),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
+                          horizontal: 7,
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(

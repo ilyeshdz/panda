@@ -5,8 +5,8 @@ import 'package:inline_ai/features/settings/style_model.dart';
 
 void main() {
   test('AppChannel separates Stable and Canary identities and storage paths', () {
-    expect(AppChannel.stable.displayName, 'Panda');
-    expect(AppChannel.canary.displayName, 'Panda Canary');
+    expect(AppChannel.stable.displayName, 'panda');
+    expect(AppChannel.canary.displayName, 'panda canary');
     expect(AppChannel.stable.bundleId, isNot(AppChannel.canary.bundleId));
     expect(
       AppChannel.stable.storageSubdir,

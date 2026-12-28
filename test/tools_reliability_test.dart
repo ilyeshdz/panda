@@ -3,12 +3,14 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:inline_ai/core/context/attachment.dart';
 import 'package:inline_ai/core/tools/builtin/code_execution_tool.dart';
 import 'package:inline_ai/core/tools/builtin/code_execution_tool_io.dart';
 import 'package:inline_ai/core/tools/builtin/web_fetch_tool.dart';
 import 'package:inline_ai/core/tools/builtin/web_search_tool.dart';
 import 'package:inline_ai/core/tools/builtin/workspace_file_tools.dart';
 import 'package:inline_ai/core/tools/tool_models.dart';
+import 'package:inline_ai/core/tools/tool_orchestrator.dart';
 import 'package:path/path.dart' as p;
 
 class _StubAdapter implements HttpClientAdapter {
@@ -263,6 +265,40 @@ void main() {
         'path': p.join(outside.path, 'secret.txt'),
       });
       expect(direct.succeeded, isFalse);
+    });
+  });
+
+  group('ToolOrchestrator.shouldAutoWebSearch', () {
+    test('searches proactively for personalities, entities, and factual questions (FR & EN)', () {
+      expect(ToolOrchestrator.shouldAutoWebSearch('Qui est Ricky Sosa ?'), isTrue);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Who is Ada Lovelace'), isTrue);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Ricky Sosa'), isTrue);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Capital of Japan'), isTrue);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Latest Flutter version'), isTrue);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Tell me about Mistral AI'), isTrue);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Capitale du Japon ?'), isTrue);
+    });
+
+    test('skips greetings, pure math, creative prompts, and file-only requests', () {
+      expect(ToolOrchestrator.shouldAutoWebSearch('Bonjour !'), isFalse);
+      expect(ToolOrchestrator.shouldAutoWebSearch('hi'), isFalse);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Merci'), isFalse);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Calculate 20 * 5'), isFalse);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Solve 20x + 2 = 22'), isFalse);
+      expect(ToolOrchestrator.shouldAutoWebSearch('Write a haiku about rain'), isFalse);
+      expect(
+        ToolOrchestrator.shouldAutoWebSearch(
+          'Explain this document',
+          attachments: const [
+            ChatAttachment(
+              id: 'f1',
+              type: AttachmentType.file,
+              label: 'doc.md',
+            ),
+          ],
+        ),
+        isFalse,
+      );
     });
   });
 }

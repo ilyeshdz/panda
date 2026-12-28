@@ -21,11 +21,11 @@ final _packageInfoProvider = FutureProvider<PackageInfo?>((ref) async {
 class AboutPane extends ConsumerWidget {
   const AboutPane({super.key});
 
-  static const _githubUrl = 'https://github.com/ilyeshdz/Panda';
-  static const _issuesUrl = 'https://github.com/ilyeshdz/Panda/issues/new';
-  static const _releasesUrl = 'https://github.com/ilyeshdz/Panda/releases';
+  static const _githubUrl = 'https://github.com/ilyeshdz/panda';
+  static const _issuesUrl = 'https://github.com/ilyeshdz/panda/issues/new';
+  static const _releasesUrl = 'https://github.com/ilyeshdz/panda/releases';
   static const _contributingUrl =
-      'https://github.com/ilyeshdz/Panda/blob/main/CONTRIBUTING.md';
+      'https://github.com/ilyeshdz/panda/blob/main/CONTRIBUTING.md';
 
   Future<void> _open(String url) async {
     final uri = Uri.tryParse(url);

@@ -127,7 +127,7 @@ class _MessageListState extends ConsumerState<MessageList> {
               ),
               child: ListView.builder(
                 controller: _scrollController,
-                padding: const EdgeInsets.fromLTRB(22, 16, 36, 24),
+                padding: const EdgeInsets.fromLTRB(22, 16, 36, 40),
                 itemCount: conversation.messages.length,
                 itemBuilder: (context, index) {
                   final message = conversation.messages[index];

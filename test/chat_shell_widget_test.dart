@@ -270,11 +270,11 @@ void main() {
         expect(find.byKey(Key('settings_tab_$tab')), findsOneWidget);
       }
 
-      // Open About screen and verify simplified Panda branding (84px logo) & GPL-3.0.
+      // Open About screen and verify simplified panda branding (84px logo) & GPL-3.0.
       await tester.tap(find.byKey(const Key('settings_tab_about')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('about_panda_logo')), findsOneWidget);
-      expect(find.text('Panda'), findsOneWidget);
+      expect(find.text('panda'), findsOneWidget);
       expect(find.textContaining('GPL-3.0'), findsOneWidget);
 
       // In Stable build, Experimental section must NOT appear in Advanced.
@@ -403,7 +403,7 @@ void main() {
 
       // Onboarding is displayed automatically with clear actions.
       expect(find.byKey(const Key('onboarding_view')), findsOneWidget);
-      expect(find.text('Welcome to Panda'), findsOneWidget);
+      expect(find.text('Welcome to panda'), findsOneWidget);
 
       // User can skip onboarding to explore and still trigger auto-download on send.
       await tester.tap(find.text('Explore first'));
@@ -456,7 +456,8 @@ void main() {
 
     expect(find.byKey(const Key('project_dialog')), findsNothing);
     expect(find.text('Projects'), findsOneWidget);
-    expect(find.text('Physics notes'), findsOneWidget);
+    expect(find.byKey(const Key('active_project_pill')), findsOneWidget);
+    expect(find.text('Physics notes'), findsAtLeastNWidgets(2));
 
     // Send a message and confirm conversation row renders and minimap stays hidden for 1 exchange.
     await tester.enterText(find.byKey(const Key('composer_input')), 'Hello');
