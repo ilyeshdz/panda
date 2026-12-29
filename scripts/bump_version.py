@@ -157,6 +157,9 @@ def update_changelog(section: str) -> None:
         CHANGELOG.write_text(f"# Changelog\n\n## [Unreleased]\n\n{section}\n", encoding="utf-8")
         return
     content = CHANGELOG.read_text(encoding="utf-8")
+    version = section.splitlines()[0].split("]", 1)[0] + "]"
+    if re.search(rf"^## {re.escape(version)}(?:\s|$)", content, re.M):
+        return
     marker = "## [Unreleased]"
     if marker in content:
         head, tail = content.split(marker, 1)
@@ -190,6 +193,13 @@ def main() -> int:
     build_num = current_build + 1
     canary = next_canary(stable)
     section = build_changelog_section(stable, subjects)
+    if CHANGELOG.exists():
+        existing = re.search(
+            rf"(?ms)^## \[{re.escape(stable)}\].*?(?=^## \[|\Z)",
+            CHANGELOG.read_text(encoding="utf-8"),
+        )
+        if existing:
+            section = existing.group(0).rstrip() + "\n"
 
     if args.notes_file:
         Path(args.notes_file).write_text(section, encoding="utf-8")

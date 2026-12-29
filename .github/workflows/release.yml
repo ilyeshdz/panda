@@ -13,6 +13,10 @@ on:
           - patch
           - minor
           - major
+      version:
+        description: 'Explicit stable version (for example 0.1.0); overrides bump strategy'
+        required: false
+        type: string
       release_canary:
         description: 'Also build and publish the panda canary pre-release'
         required: true
@@ -53,10 +57,13 @@ jobs:
         id: bump
         env:
           BUMP_INPUT: ${{ inputs.bump }}
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          python3 scripts/bump_version.py \
-            --bump "$BUMP_INPUT" \
-            --notes-file "$RUNNER_TEMP/release-notes.md"
+          args=(--bump "$BUMP_INPUT" --notes-file "$RUNNER_TEMP/release-notes.md")
+          if [ -n "$VERSION_INPUT" ]; then
+            args+=(--version "$VERSION_INPUT")
+          fi
+          python3 scripts/bump_version.py "${args[@]}"
 
       - name: Commit release bump & tags
         env:
