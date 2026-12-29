@@ -1,0 +1,23 @@
+---
+import { LINKS, withBase } from '../lib/url';
+
+const logoSrc = withBase('/assets/panda-logo.svg');
+const brandLabel = 'panda';
+---
+
+<footer class="mt-20 border-t border-white/[0.08]">
+  <div class="rail flex flex-col items-start justify-between gap-4 py-8 sm:flex-row sm:items-center">
+    <div class="flex items-center gap-2.5 text-sm">
+      <img src={logoSrc} alt={brandLabel} width="20" height="20" class="h-5 w-5 rounded-[5px]" />
+      <span class="font-medium text-[#f5f5f7]">{brandLabel}</span>
+      <span class="font-mono text-xs text-[#71717a]">GPL-3.0</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#a1a1aa]">
+      <a class="transition-colors duration-[150ms] hover:text-[#f5f5f7]" href={withBase('/changelog/')}>Changelog</a>
+      <a class="transition-colors duration-[150ms] hover:text-[#f5f5f7]" href={LINKS.github} target="_blank" rel="noreferrer">GitHub</a>
+      <a class="transition-colors duration-[150ms] hover:text-[#f5f5f7]" href={LINKS.releases} target="_blank" rel="noreferrer">Releases</a>
+      <a class="transition-colors duration-[150ms] hover:text-[#f5f5f7]" href={LINKS.license} target="_blank" rel="noreferrer">License</a>
+    </div>
+  </div>
+</footer>

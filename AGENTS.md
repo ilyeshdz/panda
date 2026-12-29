@@ -39,7 +39,7 @@ lib/
     settings/                 # SettingsDialog, styles, memory, Canary-only Experimental flags, AboutPane
 scripts/
   bump_version.py             # Conventional Commits version bump & CHANGELOG generator
-website/                      # Static Awwwards-style landing page deployed to GitHub Pages
+website/                      # Astro + Tailwind v4 site (landing page and automatic GitHub release changelog) deployed to GitHub Pages
 docs/
   RELEASING.md                # Release process, channels, signing & notarization guide
   screenshots/                # Retina app screenshots used by README and website

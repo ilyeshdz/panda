@@ -1,0 +1,134 @@
+---
+import '../styles/global.css';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+import { withBase } from '../lib/url';
+
+interface Props {
+  title: string;
+  description?: string;
+  ogImage?: string;
+}
+
+const {
+  title,
+  description = 'Local, open-source AI assistant for macOS. Private models, live search, LaTeX, and isolated projects. No account.',
+  ogImage = withBase('/assets/screenshots/hero-chat.png'),
+} = Astro.props;
+const canonicalUrl = new URL(`${Astro.url.pathname}${Astro.url.search}`, Astro.site ?? Astro.url).href;
+
+const iconHref = withBase('/assets/panda-logo.svg');
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="panda" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={new URL(ogImage, Astro.site ?? Astro.url).href} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="icon" type="image/svg+xml" href={iconHref} />
+    <link rel="preload" href={withBase('/fonts/Geist.ttf')} as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href={withBase('/fonts/GeistMono.ttf')} as="font" type="font/ttf" crossorigin />
+  </head>
+  <body class="min-h-screen flex flex-col">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Navbar />
+    <main id="main" class="flex-1">
+      <slot />
+    </main>
+    <Footer />
+
+    <script>
+      // Progressive scroll reveals (never hides content if IntersectionObserver fails)
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion && 'IntersectionObserver' in window) {
+        const items = document.querySelectorAll('.reveal');
+        const io = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                entry.target.classList.remove('is-pending');
+                entry.target.classList.add('is-visible');
+                io.unobserve(entry.target);
+              }
+            }
+          },
+          { rootMargin: '0px 0px -40px 0px', threshold: 0.05 },
+        );
+        items.forEach((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.top > window.innerHeight * 0.92) {
+            el.classList.add('is-pending');
+            io.observe(el);
+          }
+        });
+      }
+
+      const tagline = document.querySelector<HTMLElement>('.tagline-reveal');
+      const taglineWords = tagline?.querySelectorAll<HTMLElement>('.tagline-word');
+      if (tagline && taglineWords?.length) {
+        if (reduceMotion) {
+          taglineWords.forEach((word) => word.classList.add('is-lit'));
+        } else {
+          tagline.classList.add('is-animated');
+          let frameQueued = false;
+          const revealWords = () => {
+            const triggerLine = window.innerHeight * 0.68;
+            taglineWords.forEach((word) => {
+              if (word.getBoundingClientRect().top <= triggerLine) {
+                word.classList.add('is-lit');
+              }
+            });
+            frameQueued = false;
+          };
+          const scheduleReveal = () => {
+            if (frameQueued) return;
+            frameQueued = true;
+            window.requestAnimationFrame(revealWords);
+          };
+          revealWords();
+          window.addEventListener('scroll', scheduleReveal, { passive: true });
+          window.addEventListener('resize', scheduleReveal, { passive: true });
+        }
+      }
+
+      // Hydrate direct .dmg download links from GitHub Releases
+      fetch('https://api.github.com/repos/ilyeshdz/panda/releases?per_page=10')
+        .then((res) => (res.ok ? res.json() : []))
+        .then((releases) => {
+          if (!Array.isArray(releases) || releases.length === 0) return;
+          const stable = releases.find((r) => !r.prerelease);
+
+          if (stable) {
+            const dmg = (stable.assets || []).find(
+              (a) => a.name.endsWith('.dmg') && !a.name.includes('canary'),
+            );
+            if (dmg) {
+              document.querySelectorAll('[data-download="stable"]').forEach((el) => {
+                if (el instanceof HTMLAnchorElement) {
+                  el.href = dmg.browser_download_url;
+                  el.setAttribute('download', dmg.name);
+                }
+              });
+            }
+            document.querySelectorAll('[data-version="stable"]').forEach((el) => {
+              el.textContent = stable.tag_name;
+            });
+          }
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>

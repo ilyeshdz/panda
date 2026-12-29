@@ -1,0 +1,369 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Button from '../components/ui/Button.astro';
+import Badge from '../components/ui/Badge.astro';
+import Card from '../components/ui/Card.astro';
+import Accordion from '../components/ui/Accordion.astro';
+import Icon from '../components/ui/Icon.astro';
+import { getReleases, renderInlineMarkdown } from '../lib/changelog';
+import { LINKS, withBase } from '../lib/url';
+
+const releases = await getReleases();
+const latestRelease = releases.find((r) => r.channel === 'stable') ?? releases[0];
+const latestItems = latestRelease?.sections.flatMap((s) => s.items).slice(0, 3) ?? [];
+
+const faqItems = [
+  {
+    question: 'Are my chats private?',
+    answerHtml: 'Your model, conversations, project memory, and voice transcription run on your Mac. When panda searches the web for a factual answer, the query is sent to DuckDuckGo. No account is required.',
+  },
+  {
+    question: 'Do I need an account or API key?',
+    answerHtml: 'No. Install panda, download a local model that fits your Mac, and start chatting. You do not need an account or an AI provider API key.',
+  },
+  {
+    question: 'What does Auto do?',
+    answerHtml: 'panda detects your Mac and recommends models for its available memory. Auto routes each prompt between a fast local model and a more capable local model.',
+  },
+  {
+    question: 'Does panda need an internet connection?',
+    answerHtml: 'Chatting with a downloaded model and transcribing voice with the offline Whisper model happen locally. Downloading models and using live web search need an internet connection.',
+  },
+  {
+    question: 'Can I use my own files?',
+    answerHtml: 'Yes. Add folders to a project, then type <code>#</code> in the composer to find and reference a file. panda reads only the selected files and matching snippets.',
+  },
+  {
+    question: 'Can project memory mix with my other chats?',
+    answerHtml: 'Projects can use isolated memory. When enabled, each project has a separate memory store, instructions, and authorized folders.',
+  },
+  {
+    question: 'How does voice input work?',
+    answerHtml: 'Offline voice transcription uses <code>whisper.cpp</code> on your Mac.',
+  },
+  {
+    question: 'What is panda canary?',
+    answerHtml: '<strong>panda canary</strong> is a separate preview app with its own bundle identifier and storage. It can run beside stable panda without sharing its conversations or project memory.',
+  },
+  {
+    question: 'Is panda free?',
+    answerHtml: 'Yes. panda is free software published under the <code>GPL-3.0</code> license.',
+  },
+  {
+    question: 'macOS warns the app is unsigned?',
+    answerHtml: 'After moving the app into Applications, open Terminal and run <code>xattr -cr "/Applications/panda.app"</code> once. This removes the quarantine flag from your local copy.',
+  },
+];
+---
+
+<BaseLayout title="panda — Local AI for macOS">
+  <!-- Hero -->
+  <section class="rail pt-4 sm:pt-6" id="top">
+    <div class="relative overflow-hidden rounded-[28px] border border-white/[0.12] bg-[#141129] shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
+      <div class="aurora-stable" aria-hidden="true"></div>
+      <div class="hero-vignette" aria-hidden="true"></div>
+
+      <div class="relative z-10 mx-auto max-w-[700px] px-6 pt-16 pb-10 text-center sm:px-10 sm:pt-24 sm:pb-12">
+        <h1 class="animate-rise text-4xl font-semibold tracking-[-0.04em] leading-[1.03] text-white sm:text-6xl">
+          Local AI for your Mac.
+        </h1>
+        <p class="animate-rise stagger-1 mx-auto mt-4 max-w-[46ch] text-base leading-6 text-white/80 sm:text-lg sm:leading-7">
+          Private models, live search, LaTeX, and isolated projects. No account.
+        </p>
+
+        <div class="animate-rise stagger-2 mt-7 flex flex-wrap items-center justify-center gap-3">
+          <Button
+            href={LINKS.downloadStable}
+            variant="primary"
+            size="md"
+            download
+            data-download="stable"
+          >
+            <Icon name="apple" size={15} />
+            <span>Download for macOS</span>
+          </Button>
+          <Button href={LINKS.github} variant="glass" size="md" target="_blank" rel="noreferrer">
+            <Icon name="github" size={15} />
+            <span>GitHub</span>
+          </Button>
+        </div>
+
+        <p class="animate-rise stagger-3 mt-4 text-xs font-medium text-white/70">
+          Free and open source under GPL 3.0
+        </p>
+      </div>
+
+      <div class="animate-rise stagger-3 relative z-10 mx-auto max-w-[1020px] px-4 sm:px-10">
+        <div class="overflow-hidden rounded-t-[16px] border-x border-t border-white/[0.18] bg-[#09090b] shadow-[0_-10px_50px_rgba(0,0,0,0.4)] transition-transform duration-[380ms] ease-[cubic-bezier(0.2,0,0,1)] hover:-translate-y-1">
+          <img
+            src={withBase('/assets/screenshots/hero-chat.png')}
+            alt="panda macOS window showing rendered LaTeX equations, Python sandbox output, web search results, and Activity panel"
+            width="2720"
+            height="1792"
+            loading="eager"
+            fetchpriority="high"
+            class="block h-auto w-full"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Showcase Bento -->
+  <section class="rail pt-20 sm:pt-24" id="projects">
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <Card as="article" class="reveal overflow-hidden md:col-span-2">
+        <div class="flex flex-col justify-between gap-3 px-6 pt-6 pb-5 sm:flex-row sm:items-end sm:px-8 sm:pt-8">
+          <div>
+            <h2 class="text-2xl font-semibold tracking-[-0.025em] text-[#f5f5f7]">
+              Isolated projects
+            </h2>
+            <p class="mt-1.5 max-w-[62ch] text-sm leading-6 text-[#a1a1aa]">
+              Separate folders, instructions, and memory per workspace. Reference files with <code>#</code>.
+            </p>
+          </div>
+          <a
+            href={withBase('/#how-it-works')}
+            class="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#c4b5fd] transition-colors duration-[150ms] hover:text-white"
+          >
+            <span>See how it works</span>
+            <Icon name="arrow-right" size={14} />
+          </a>
+        </div>
+        <div class="px-4 sm:px-8">
+          <img
+            src={withBase('/assets/screenshots/project-workspace.png')}
+            alt="panda project workspace with isolated memory and authorized folders"
+            width="2720"
+            height="1792"
+            loading="eager"
+            class="block h-auto w-full rounded-t-[14px] border-x border-t border-white/[0.08]"
+          />
+        </div>
+      </Card>
+
+      <Card as="article" class="reveal flex flex-col justify-between overflow-hidden">
+        <div class="px-6 pt-6 pb-5 sm:px-7 sm:pt-7">
+          <h2 class="text-xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
+            Auto routing
+          </h2>
+          <p class="mt-1.5 text-sm leading-6 text-[#a1a1aa]">
+            Fast or deep models picked automatically for every prompt.
+          </p>
+        </div>
+        <div class="px-4 sm:px-6">
+          <img
+            src={withBase('/assets/screenshots/home.png')}
+            alt="panda home composer with Auto mode"
+            width="2720"
+            height="1792"
+            loading="eager"
+            class="block h-auto w-full rounded-t-[12px] border-x border-t border-white/[0.08]"
+          />
+        </div>
+      </Card>
+
+      <Card as="article" class="reveal flex flex-col justify-between overflow-hidden">
+        <div class="px-6 pt-6 pb-5 sm:px-7 sm:pt-7">
+          <h2 class="text-xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
+            Built for macOS
+          </h2>
+          <p class="mt-1.5 text-sm leading-6 text-[#a1a1aa]">
+            Geist typography, native menus, <code>Cmd+</code> zoom, and VoiceOver labels.
+          </p>
+        </div>
+        <div class="px-4 sm:px-6">
+          <img
+            src={withBase('/assets/screenshots/settings.png')}
+            alt="panda settings with default project picker"
+            width="2720"
+            height="1792"
+            loading="eager"
+            class="block h-auto w-full rounded-t-[12px] border-x border-t border-white/[0.08]"
+          />
+        </div>
+      </Card>
+    </div>
+  </section>
+
+  <!-- Product outcomes -->
+  <section class="rail pt-20 sm:pt-24" id="why-panda">
+    <div class="reveal max-w-[680px]">
+      <h2 class="text-3xl font-semibold tracking-[-0.03em] text-[#f5f5f7] sm:text-4xl">
+        AI that fits the way you already work.
+      </h2>
+      <p class="mt-3 text-base leading-7 text-[#a1a1aa]">
+        Keep the model close, the project context clear, and your tools in one Mac app.
+      </p>
+    </div>
+
+    <dl class="reveal mt-8 divide-y divide-white/[0.08] border-y border-white/[0.08]">
+      <div class="grid gap-2 py-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:gap-8 sm:py-6">
+        <dt class="text-base font-semibold text-[#f5f5f7]">Your chats stay on your Mac</dt>
+        <dd class="text-sm leading-6 text-[#a1a1aa]">
+          Run downloaded models, project memory, and voice transcription locally. When you ask for a factual web search, panda makes that search on the web.
+        </dd>
+      </div>
+      <div class="grid gap-2 py-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:gap-8 sm:py-6">
+        <dt class="text-base font-semibold text-[#f5f5f7]">Your Mac helps choose the model</dt>
+        <dd class="text-sm leading-6 text-[#a1a1aa]">
+          panda checks available memory, recommends local models, then Auto routes each prompt between a fast model and a more capable one.
+        </dd>
+      </div>
+      <div class="grid gap-2 py-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:gap-8 sm:py-6">
+        <dt class="text-base font-semibold text-[#f5f5f7]">Each project keeps its own context</dt>
+        <dd class="text-sm leading-6 text-[#a1a1aa]">
+          Give a workspace its own instructions, authorized folders, and isolated memory, then find a local file with <code>#</code> when you need it.
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- Tagline reveal -->
+  <section class="rail pt-20 sm:pt-24" aria-label="panda stays local">
+    <h2 class="tagline-reveal max-w-[680px] text-3xl font-semibold leading-tight tracking-[-0.03em] sm:text-5xl sm:leading-tight">
+      <span class="tagline-word">Your</span>{' '}
+      <span class="tagline-word">models</span>{' '}
+      <span class="tagline-word">run</span>{' '}
+      <span class="tagline-word">here.</span><br />
+      <span class="tagline-word">Your</span>{' '}
+      <span class="tagline-word">work</span>{' '}
+      <span class="tagline-word">stays</span>{' '}
+      <span class="tagline-word">here.</span>
+    </h2>
+  </section>
+
+  <!-- How it works -->
+  <section class="rail pt-20 sm:pt-24" id="how-it-works">
+    <div class="reveal flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h2 class="text-3xl font-semibold tracking-[-0.03em] text-[#f5f5f7] sm:text-4xl">
+          From your Mac to a useful answer.
+        </h2>
+        <p class="mt-3 max-w-[56ch] text-base leading-7 text-[#a1a1aa]">
+          Start with a local model. panda handles the setup details around it.
+        </p>
+      </div>
+      <a
+        href="#faq"
+        class="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#c4b5fd] transition-colors duration-[200ms] hover:text-white"
+      >
+        <span>Common questions</span>
+        <Icon name="arrow-right" size={14} />
+      </a>
+    </div>
+
+    <ol class="reveal mt-8 grid grid-cols-1 gap-0 border-y border-white/[0.08] md:grid-cols-3 md:divide-x md:divide-white/[0.08]">
+      <li class="py-5 md:pr-6 md:py-6">
+        <span class="font-mono text-xs text-[#c4b5fd]">01</span>
+        <h3 class="mt-3 text-lg font-semibold text-[#f5f5f7]">Check your Mac</h3>
+        <p class="mt-2 text-sm leading-6 text-[#a1a1aa]">
+          panda detects available memory and recommends local models that fit.
+        </p>
+      </li>
+      <li class="border-t border-white/[0.08] py-5 md:border-t-0 md:px-6 md:py-6">
+        <span class="font-mono text-xs text-[#c4b5fd]">02</span>
+        <h3 class="mt-3 text-lg font-semibold text-[#f5f5f7]">Let Auto route a prompt</h3>
+        <p class="mt-2 text-sm leading-6 text-[#a1a1aa]">
+          Fast and more capable local models take the prompts they suit.
+        </p>
+      </li>
+      <li class="border-t border-white/[0.08] py-5 md:border-t-0 md:pl-6 md:py-6">
+        <span class="font-mono text-xs text-[#c4b5fd]">03</span>
+        <h3 class="mt-3 text-lg font-semibold text-[#f5f5f7]">Keep projects in context</h3>
+        <p class="mt-2 text-sm leading-6 text-[#a1a1aa]">
+          Add instructions and folders, then keep project memory separate when you need it.
+        </p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- Latest release and product reading -->
+  <section class="rail pt-20 sm:pt-24" aria-label="Latest updates">
+    <div class="grid grid-cols-1 gap-5">
+      {latestRelease && (
+        <Card
+          as="a"
+          href={withBase('/changelog/')}
+          interactive
+          class="reveal flex flex-col justify-between p-6 sm:p-7 md:max-w-[760px]"
+        >
+          <div>
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <Badge variant="violet">v{latestRelease.version}</Badge>
+                {latestRelease.date && (
+                  <span class="font-mono text-xs text-[#71717a]">{latestRelease.date}</span>
+                )}
+              </div>
+              <Icon name="arrow-up-right" size={16} class="text-[#71717a]" />
+            </div>
+            <h2 class="mt-4 text-xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
+              Latest release
+            </h2>
+            <ul class="mt-3 space-y-2 text-sm leading-6 text-[#a1a1aa]">
+              {latestItems.map((item) => (
+                <li class="flex gap-2.5">
+                  <span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#7c4dff]" aria-hidden="true" />
+                  <span class="changelog-entry-text" set:html={renderInlineMarkdown(item)} />
+                </li>
+              ))}
+            </ul>
+          </div>
+          <span class="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-[#c4b5fd]">
+            <span>Read full changelog</span>
+            <Icon name="arrow-right" size={14} />
+          </span>
+        </Card>
+      )}
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="rail max-w-[760px] pt-20 sm:pt-24" id="faq">
+    <div class="mb-6">
+      <h2 class="text-3xl font-semibold tracking-[-0.03em] text-[#f5f5f7] sm:text-4xl">
+        Common questions
+      </h2>
+      <p class="mt-3 text-base leading-6 text-[#a1a1aa]">
+        What to know before you install panda.
+      </p>
+    </div>
+    <Accordion items={faqItems} />
+    <script type="application/ld+json" set:html={JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: faqItems.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answerHtml.replace(/<[^>]*>/g, ''),
+        },
+      })),
+    }).replace(/</g, '\\u003c')} />
+  </section>
+
+  <section class="rail pt-14 sm:pt-16" aria-label="Download panda">
+    <div class="reveal flex flex-col gap-6 rounded-[24px] border border-white/[0.09] bg-[#111116] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+      <div>
+        <h2 class="text-2xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
+          Start with panda on your Mac.
+        </h2>
+        <p class="mt-2 text-sm leading-6 text-[#a1a1aa]">
+          Free, open source, and built to run local models.
+        </p>
+      </div>
+      <Button
+        href={LINKS.downloadStable}
+        variant="primary"
+        size="md"
+        download
+        data-download="stable"
+      >
+        <Icon name="apple" size={15} />
+        <span>Download for macOS</span>
+      </Button>
+    </div>
+  </section>
+</BaseLayout>

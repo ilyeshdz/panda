@@ -1,0 +1,36 @@
+---
+interface Item {
+  question: string;
+  answerHtml: string;
+}
+
+interface Props {
+  items: Item[];
+  class?: string;
+}
+
+const { items, class: className = '' } = Astro.props;
+---
+
+<div class={`divide-y divide-white/[0.08] border-y border-white/[0.08] ${className}`}>
+  {items.map((item) => (
+    <details class="accordion-item group">
+      <summary class="flex cursor-pointer items-center justify-between gap-4 py-5 text-left text-base font-medium text-[#f5f5f7] transition-colors duration-[150ms] hover:text-white">
+        <span>{item.question}</span>
+        <svg
+          class="accordion-chevron h-4 w-4 shrink-0 text-[#a1a1aa]"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div class="accordion-body pb-5 pr-8 text-sm leading-6 text-[#a1a1aa]" set:html={item.answerHtml} />
+    </details>
+  ))}
+</div>

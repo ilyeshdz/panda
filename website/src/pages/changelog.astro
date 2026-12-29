@@ -1,0 +1,203 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Badge from '../components/ui/Badge.astro';
+import Button from '../components/ui/Button.astro';
+import Card from '../components/ui/Card.astro';
+import FilterTabs from '../components/ui/FilterTabs.astro';
+import Icon from '../components/ui/Icon.astro';
+import { getReleases, renderInlineMarkdown } from '../lib/changelog';
+import { LINKS } from '../lib/url';
+
+const releases = await getReleases();
+const source = releases.some((release) => release.source === 'github')
+  ? 'GitHub Releases'
+  : 'CHANGELOG.md fallback';
+const categories = Array.from(
+  new Set(releases.flatMap((r) => r.sections.map((s) => s.category.toLowerCase()))),
+);
+
+const totalItems = releases.reduce(
+  (sum, r) => sum + r.sections.reduce((sSum, s) => sSum + s.items.length, 0),
+  0,
+);
+
+const filterOptions = [
+  { label: 'All', value: 'all', count: totalItems },
+  ...categories.map((cat) => ({
+    label: cat.charAt(0).toUpperCase() + cat.slice(1),
+    value: cat,
+    count: releases.reduce(
+      (sum, r) =>
+        sum +
+        r.sections
+          .filter((s) => s.category.toLowerCase() === cat)
+          .reduce((sSum, s) => sSum + s.items.length, 0),
+      0,
+    ),
+  })),
+];
+
+function badgeVariantForCategory(cat: string): 'violet' | 'sky' | 'amber' | 'rose' | 'green' | 'default' {
+  switch (cat.toLowerCase()) {
+    case 'added':
+      return 'green';
+    case 'fixed':
+      return 'sky';
+    case 'changed':
+      return 'amber';
+    case 'removed':
+    case 'breaking changes':
+      return 'rose';
+    default:
+      return 'violet';
+  }
+}
+---
+
+<BaseLayout
+  title="Changelog — panda"
+  description="Release notes for panda and panda canary, synced from GitHub Releases."
+>
+  <section class="rail max-w-[880px] pt-14 pb-6 sm:pt-20">
+    <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class="animate-rise text-4xl font-semibold tracking-[-0.035em] text-[#f5f5f7] sm:text-5xl">
+          Changelog
+        </h1>
+        <p class="animate-rise stagger-1 mt-3 max-w-[52ch] text-base leading-6 text-[#a1a1aa]">
+          Stable and canary notes appear here automatically when a GitHub release is published.
+        </p>
+      </div>
+      <Button href={LINKS.releases} variant="outline" size="sm" target="_blank" rel="noreferrer">
+        <span>GitHub Releases</span>
+        <Icon name="arrow-up-right" size={14} />
+      </Button>
+    </div>
+
+    <div class="animate-rise stagger-2 mt-8 flex flex-wrap items-center justify-between gap-4">
+      <FilterTabs
+        id="changelog-filter"
+        options={filterOptions}
+        defaultValue="all"
+        ariaLabel="Filter changelog entries"
+      />
+      <span class="font-mono text-xs text-[#71717a]" id="liveStatus">
+        Source: {source}
+      </span>
+    </div>
+  </section>
+
+  <!-- Releases Timeline, built from published GitHub Releases -->
+  <section class="rail max-w-[880px] pt-6">
+    {releases.length > 0 ? (
+      <div class="relative space-y-6 before:absolute before:left-[15px] before:top-4 before:bottom-4 before:w-px before:bg-white/[0.08] sm:before:left-[19px]">
+      {releases.map((release) => (
+        <article class="relative pl-10 sm:pl-12" data-release-version={release.version}>
+          <span
+            class={`absolute left-[10px] top-7 h-[11px] w-[11px] rounded-full border-2 border-[#09090b] sm:left-[14px] ${
+              release.channel === 'canary' ? 'bg-[#f59e0b]' : 'bg-[#7c4dff]'
+            }`}
+            aria-hidden="true"
+          />
+          <Card class="p-6 sm:p-7">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="font-mono text-xl font-semibold tracking-[-0.02em] text-[#f5f5f7]">
+                  v{release.version}
+                </h2>
+                <Badge variant={release.channel === 'canary' ? 'amber' : 'violet'}>
+                  {release.channel}
+                </Badge>
+                {release.date && (
+                  <time datetime={release.date} class="font-mono text-xs text-[#71717a]">
+                    {release.date}
+                  </time>
+                )}
+              </div>
+
+              {release.downloadUrl && (
+                <a
+                  href={release.downloadUrl}
+                  download
+                  class="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] px-3 py-1 text-xs font-medium text-[#e4e4e7] transition-[background-color,border-color] duration-[150ms] hover:border-white/24 hover:bg-white/[0.09]"
+                >
+                  <Icon name="download" size={13} />
+                  <span>.dmg</span>
+                </a>
+              )}
+              {release.releaseUrl && (
+                <a
+                  href={release.releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium text-[#a1a1aa] transition-colors duration-[200ms] hover:text-[#f5f5f7]"
+                >
+                  <span>Release notes</span>
+                  <Icon name="arrow-up-right" size={12} />
+                </a>
+              )}
+            </div>
+
+            {release.sections.length > 0 ? (
+              <div class="mt-5 space-y-5">
+                {release.sections.map((section) => (
+                <div data-changelog-category={section.category.toLowerCase()}>
+                  <Badge variant={badgeVariantForCategory(section.category)}>
+                    {section.category}
+                  </Badge>
+                  <ul class="mt-3 space-y-2 text-sm leading-6 text-[#d4d4d8]">
+                    {section.items.map((item) => (
+                      <li class="flex gap-2.5">
+                        <span class="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-white/30" aria-hidden="true" />
+                        <span class="changelog-entry-text" set:html={renderInlineMarkdown(item)} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                ))}
+              </div>
+            ) : (
+              <p class="mt-5 text-sm leading-6 text-[#a1a1aa]">
+                The release notes are available on GitHub.
+              </p>
+            )}
+          </Card>
+        </article>
+      ))}
+      </div>
+    ) : (
+      <Card class="p-6 sm:p-7">
+        <h2 class="text-lg font-semibold text-[#f5f5f7]">No published releases yet</h2>
+        <p class="mt-2 text-sm leading-6 text-[#a1a1aa]">
+          Check back after the next panda release, or browse the project on GitHub.
+        </p>
+      </Card>
+    )}
+  </section>
+</BaseLayout>
+
+<script>
+  // Interactive category filter
+  const group = document.querySelector('[data-filter-group="changelog-filter"]');
+  if (group) {
+    const buttons = group.querySelectorAll<HTMLButtonElement>('[data-filter-value]');
+    const sections = document.querySelectorAll<HTMLElement>('[data-changelog-category]');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const value = btn.dataset.filterValue || 'all';
+        buttons.forEach((b) => {
+          const active = b === btn;
+          b.setAttribute('aria-pressed', String(active));
+          b.classList.toggle('bg-white/[0.14]', active);
+          b.classList.toggle('text-[#f5f5f7]', active);
+          b.classList.toggle('text-[#a1a1aa]', !active);
+        });
+        sections.forEach((sec) => {
+          const match = value === 'all' || sec.dataset.changelogCategory === value;
+          sec.classList.toggle('hidden', !match);
+        });
+      });
+    });
+  }
+
+</script>
